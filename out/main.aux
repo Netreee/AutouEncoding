@@ -1,0 +1,48 @@
+\relax 
+\providecommand \babel@aux [2]{\global \let \babel@toc \@gobbletwo }
+\@nameuse{bbl@beforestart}
+\catcode `:\active 
+\catcode `;\active 
+\catcode `!\active 
+\catcode `?\active 
+\providecommand\hyper@newdestlabel[2]{}
+\providecommand\HyField@AuxAddToFields[1]{}
+\providecommand\HyField@AuxAddToCoFields[2]{}
+\babel@aux{french}{}
+\@writefile{toc}{\contentsline {section}{\numberline {1}Introduction et Cadre du Défi (Step 1 & 7)}{1}{section.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {1.1}Du Fashion-MNIST au CIFAR-10}{1}{subsection.1.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {2}Décisions Techniques Critiques : Problèmes et Solutions}{1}{section.2}\protected@file@percent }
+\newlabel{sec:decisions}{{2}{1}{Décisions Techniques Critiques : Problèmes et Solutions}{section.2}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {2.1}Décision 2 : Adopter les Méduoïdes pour la Décodabilité}{1}{subsection.2.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {2.2}Décision 3 : Système de Sondes (Probes) pour la Quantification}{2}{subsection.2.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {2.3}Décision 4 : Stabilisation du VAE (Posterior Collapse)}{2}{subsection.2.3}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {1}{\ignorespaces Dynamique d'entraînement du VAE : Le Beta Scheduling (en bas à gauche) permet au KL (en haut à droite) de croître progressivement, évitant l'effondrement prématuré (Collapse).}}{2}{figure.caption.1}\protected@file@percent }
+\providecommand*\caption@xref[2]{\@setref\relax\@undefined{#1}}
+\newlabel{fig:vae_dynamics}{{1}{2}{Dynamique d'entraînement du VAE : Le Beta Scheduling (en bas à gauche) permet au KL (en haut à droite) de croître progressivement, évitant l'effondrement prématuré (Collapse)}{figure.caption.1}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {3}Méthodologie et Configuration (Step 2 & 3)}{2}{section.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {3.1}Architecture : ResNet Profond}{2}{subsection.3.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {3.2}Configuration Expérimentale (Reproductibilité)}{3}{subsection.3.2}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {1}{\ignorespaces Configuration des Expériences. Tous les modèles utilisent le même backbone ResNet.}}{3}{table.caption.2}\protected@file@percent }
+\newlabel{tab:setup}{{1}{3}{Configuration des Expériences. Tous les modèles utilisent le même backbone ResNet}{table.caption.2}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {4}Expérimentations et Résultats (Step 3, 4, 6)}{3}{section.4}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {4.1}Comparaison des Reconstructions (Le Trade-off)}{3}{subsection.4.1}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {2}{\ignorespaces Comparaison de la reconstruction (Grid 4x8) : Ligne 1=Originale, Ligne 2=AE, Ligne 3=Label-AE, Ligne 4=VAE. Le Label-AE maintient une fidélité élevée tout en intégrant la sémantique.}}{3}{figure.caption.3}\protected@file@percent }
+\newlabel{fig:recon_comparison}{{2}{3}{Comparaison de la reconstruction (Grid 4x8) : Ligne 1=Originale, Ligne 2=AE, Ligne 3=Label-AE, Ligne 4=VAE. Le Label-AE maintient une fidélité élevée tout en intégrant la sémantique}{figure.caption.3}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {4.2}Analyse de l'Espace Latent : La Victoire du Label-AE}{3}{subsection.4.2}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {2}{\ignorespaces Résultats des Sondes (Probe Results) sur l'ensemble de test. Le Label-AE montre une séparabilité linéaire radicalement supérieure.}}{4}{table.caption.4}\protected@file@percent }
+\newlabel{tab:probe_results}{{2}{4}{Résultats des Sondes (Probe Results) sur l'ensemble de test. Le Label-AE montre une séparabilité linéaire radicalement supérieure}{table.caption.4}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {3}{\ignorespaces Comparaison t-SNE : L'introduction de la supervision sémantique transforme radicalement la structure de l'espace latent.}}{4}{figure.caption.5}\protected@file@percent }
+\newlabel{fig:tsne_comparison}{{3}{4}{Comparaison t-SNE : L'introduction de la supervision sémantique transforme radicalement la structure de l'espace latent}{figure.caption.5}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {4.3}Recherche de Voisins (Nearest Neighbors)}{4}{subsection.4.3}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {4}{\ignorespaces Recherche de plus proches voisins (Euclidean). Colonne 1 : Requête. Colonnes 2-6 : Voisins trouvés. Le modèle récupère correctement des objets de la même classe et posture.}}{5}{figure.caption.6}\protected@file@percent }
+\newlabel{fig:retrieval}{{4}{5}{Recherche de plus proches voisins (Euclidean). Colonne 1 : Requête. Colonnes 2-6 : Voisins trouvés. Le modèle récupère correctement des objets de la même classe et posture}{figure.caption.6}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {5}Opérations Latentes (Step 4 & 5)}{5}{section.5}\protected@file@percent }
+\newlabel{sec:latent_ops}{{5}{5}{Opérations Latentes (Step 4 & 5)}{section.5}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {5.1}Hybridation et Interpolation}{5}{subsection.5.1}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {5}{\ignorespaces Génération d'images hybrides : Interpolation linéaire ($\alpha \in [0,1]$) entre les méduoïdes de deux classes.}}{5}{figure.caption.7}\protected@file@percent }
+\newlabel{fig:hybrid}{{5}{5}{Génération d'images hybrides : Interpolation linéaire ($\alpha \in [0,1]$) entre les méduoïdes de deux classes}{figure.caption.7}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {5.2}Capacités Génératives du VAE}{6}{subsection.5.2}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {6}{\ignorespaces Échantillonnage a priori du VAE : Échantillons CIFAR-10 générés à partir d'une distribution normale standard ($z \sim \mathcal  {N}(0, I)$).}}{6}{figure.caption.8}\protected@file@percent }
+\newlabel{fig:vae_prior}{{6}{6}{Échantillonnage a priori du VAE : Échantillons CIFAR-10 générés à partir d'une distribution normale standard ($z \sim \mathcal {N}(0, I)$)}{figure.caption.8}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {6}Discussion et Conclusion}{6}{section.6}\protected@file@percent }
+\gdef \@abspage@last{6}

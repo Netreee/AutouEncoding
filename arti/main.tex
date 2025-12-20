@@ -1,0 +1,189 @@
+\documentclass[a4paper,11pt]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[french]{babel}
+\usepackage{graphicx}
+\usepackage{subcaption}
+\usepackage{hyperref}
+\usepackage{geometry}
+\usepackage{booktabs}
+\usepackage{float}
+\usepackage{enumitem}
+
+% Configuration pour les caractères chinois
+\usepackage{xeCJK}
+
+\geometry{margin=2.5cm}
+
+\title{\textbf{Auto-encodage d'Images RGB Complexes : Défi CIFAR-10}}
+\author{Équipe ML - Topic 7}
+\date{Décembre 2025}
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+Ce rapport détaille la mise en œuvre d'un pipeline d'auto-encodage robuste pour des images naturelles (Topic 7). Face à la complexité des données RGB, nous avons transformé une architecture naïve en un système \textbf{ResNet guidé par sémantique} (Label-AE). Nos résultats montrent que cette approche résout l'enchevêtrement de l'espace latent (précision de la sonde linéaire : 40\% $\to$ \textbf{82\%}) et permet des opérations génératives avancées.
+\end{abstract}
+
+\section{Introduction et Cadre du Défi (Step 1 & 7)}
+
+\subsection{Du Fashion-MNIST au CIFAR-10}
+Le passage de Fashion-MNIST à CIFAR-10 introduit des défis majeurs : fonds bruyants, variations de texture et complexité sémantique.
+\begin{itemize}
+    \item \textbf{Stratégie de Proxy (Décision 1)} : Pour valider notre pipeline complet sous contrainte de ressources, nous avons utilisé le jeu de données CIFAR-10 complet comme proxy pour le défi CIFAR-100. Les deux partagent la même résolution ($32 \times 32$) et la même nature photographique. \textit{Cette implémentation est directement transférable au défi CIFAR-100 en remplaçant simplement le chargeur de données.}
+    \item \textbf{Préparation des Données (Step 1)} : Normalisation standard ($\mu=0.5, \sigma=0.5$) et division train/val/test rigoureuse (45k/5k/10k).
+\end{itemize}
+
+\section{Décisions Techniques Critiques : Problèmes et Solutions}
+\label{sec:decisions}
+
+Nous avons structuré notre ingénierie autour de quatre obstacles majeurs, avec un cycle "Preuve $\to$ Solution $\to$ Validation".
+
+\subsection{Décision 2 : Adopter les Méduoïdes pour la Décodabilité}
+\begin{itemize}[leftmargin=*]
+    \item \textbf{Phénomène} : L'interpolation avec des centroïdes (moyennes arithmétiques) produisait des images grises et floues.
+    \item \textbf{Cause} : Dans un espace latent non convexe, la moyenne arithmétique tombe souvent hors de la variété des données (off-manifold).
+    \item \textbf{Solution} : Remplacement par des \textbf{Méduoïdes} (l'échantillon réel le plus proche du centre de gravité).
+    \item \textbf{Résultat} : Les points d'ancrage pour l'interpolation sont toujours nets et réalistes (voir Figure \ref{fig:hybrid}).
+\end{itemize}
+
+\subsection{Décision 3 : Système de Sondes (Probes) pour la Quantification}
+\begin{itemize}[leftmargin=*]
+    \item \textbf{Phénomène} : L'interprétation visuelle des t-SNE est subjective et parfois trompeuse.
+    \item \textbf{Cause} : Le t-SNE projette une géométrie haute dimension en 2D, introduisant des distorsions.
+    \item \textbf{Solution} : Implémentation d'une suite de sondes (LogReg, MLP) mesurant l'exactitude de classification sur le code latent $z$.
+    \item \textbf{Résultat} : Une métrique objective (Accuracy) pour comparer la qualité sémantique des modèles (voir Tableau \ref{tab:probe_results}).
+\end{itemize}
+
+\subsection{Décision 4 : Stabilisation du VAE (Posterior Collapse)}
+\begin{itemize}[leftmargin=*]
+    \item \textbf{Phénomène} : Initialement, le VAE ignorait $z$ ($KL \to 0$), agissant comme un modèle déterministe avec des images moyennes.
+    \item \textbf{Cause} : Conflit structurel entre la perte de reconstruction et la régularisation KL au début de l'entraînement.
+    \item \textbf{Solution} : Application d'un \textbf{Beta Scheduling} (warm-up).
+    \item \textbf{Résultat} : La Figure \ref{fig:vae_dynamics} montre une augmentation contrôlée du KL, confirmant l'utilisation active de l'espace latent.
+\end{itemize}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.9\linewidth]{figures/vae_dynamics_quad.png}
+    \caption{Dynamique d'entraînement du VAE : Le Beta Scheduling (en bas à gauche) permet au KL (en haut à droite) de croître progressivement, évitant l'effondrement prématuré (Collapse).}
+    \label{fig:vae_dynamics}
+\end{figure}
+
+\section{Méthodologie et Configuration (Step 2 & 3)}
+
+\subsection{Architecture : ResNet Profond}
+Pour capturer les détails fins (Step 2), nous avons remplacé les CNN simples par une architecture \textbf{ResNet} à 4 étages (Encodeur et Décodeur symétriques), avec une capacité de canal allant jusqu'à 256.
+
+\subsection{Configuration Expérimentale (Reproductibilité)}
+Le Tableau \ref{tab:setup} détaille les paramètres pour nos trois modèles finaux.
+
+\begin{table}[H]
+    \centering
+    \caption{Configuration des Expériences. Tous les modèles utilisent le même backbone ResNet.}
+    \label{tab:setup}
+    \begin{tabular}{lccc}
+        \toprule
+        \textbf{Paramètre} & \textbf{Baseline AE} & \textbf{ResNet-VAE} & \textbf{Label-AE } \\
+        \midrule
+        Objectif & Reconstruction & Génération & Sémantique \\
+        Loss & MSE & MSE + $\beta \cdot KL$ & MSE + $\lambda \cdot CE$ \\
+        Latent Dim & 128 & 128 ($\mu, \sigma$) & 128 \\
+        Epochs & 50 & 60 & 50 \\
+        Optimizer & Adam ($lr=1e^{-3}$) & Adam ($lr=1e^{-3}$) & Adam ($lr=1e^{-3}$) \\
+        Scheduler & Cosine & Cosine & Cosine \\
+        Hyperparam & - & $\beta_{max}=0.1$ (warmup) & $\lambda=0.1$ (aux\_weight) \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+\section{Expérimentations et Résultats (Step 3, 4, 6)}
+
+\subsection{Comparaison des Reconstructions (Le Trade-off)}
+La Figure \ref{fig:recon_comparison} illustre le compromis fondamental. Le Baseline AE offre la reconstruction la plus fidèle (texture), tandis que le Label-AE sacrifie légèrement les détails de haute fréquence pour respecter les contraintes de classe.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.8\linewidth]{figures/recon_comparison.png}
+    \caption{Comparaison de la reconstruction (Grid 4x8) : Ligne 1=Originale, Ligne 2=AE, Ligne 3=Label-AE, Ligne 4=VAE. Le Label-AE maintient une fidélité élevée tout en intégrant la sémantique.}
+    \label{fig:recon_comparison}
+\end{figure}
+
+\subsection{Analyse de l'Espace Latent : La Victoire du Label-AE}
+L'impact de la supervision est visible quantitativement. Le Tableau \ref{tab:probe_results} montre que le Label-AE atteint une précision linéaire de 82\%, contre seulement 40\% pour l'AE standard.
+
+\begin{table}[H]
+    \centering
+    \caption{Résultats des Sondes (Probe Results) sur l'ensemble de test. Le Label-AE montre une séparabilité linéaire radicalement supérieure.}
+    \label{tab:probe_results}
+    \begin{tabular}{lcc}
+        \toprule
+        \textbf{Modèle} & \textbf{Linear Probe (LogReg)} & \textbf{Non-Linear Probe (MLP)} \\
+        \midrule
+        Baseline AE & 0.40 & 0.52 \\
+        ResNet-VAE & 0.41 & 0.52 \\
+        \textbf{Label-AE} & \textbf{0.82} & \textbf{0.85} \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+La visualisation t-SNE (Figure \ref{fig:tsne_comparison}) confirme ce résultat : le Baseline AE produit une "bouillie" indistincte, tandis que le Label-AE sépare nettement les 10 classes.
+
+\begin{figure}[H]
+    \centering
+    \begin{subfigure}[b]{0.45\textwidth}
+        \includegraphics[width=\linewidth]{figures/tsne_baseline.png}
+        \caption{Baseline AE : Mélange sémantique}
+    \end{subfigure}
+    \hfill
+    \begin{subfigure}[b]{0.45\textwidth}
+        \includegraphics[width=\linewidth]{figures/tsne_label_ae.png}
+        \caption{Label-AE : Clustering sémantique net}
+    \end{subfigure}
+    \caption{Comparaison t-SNE : L'introduction de la supervision sémantique transforme radicalement la structure de l'espace latent.}
+    \label{fig:tsne_comparison}
+\end{figure}
+
+\subsection{Recherche de Voisins (Nearest Neighbors)}
+L'objectif du Topic 7 est de trouver des objets similaires. La Figure \ref{fig:retrieval} démontre que l'espace latent du Label-AE permet une recherche de similarité sémantique efficace (ex: trouver d'autres chevaux à partir d'une image de cheval), validant la structure métrique de l'espace.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.8\linewidth]{figures/retrieval_neighbors.png}
+    \caption{Recherche de plus proches voisins (Euclidean). Colonne 1 : Requête. Colonnes 2-6 : Voisins trouvés. Le modèle récupère correctement des objets de la même classe et posture.}
+    \label{fig:retrieval}
+\end{figure}
+
+\section{Opérations Latentes (Step 4 & 5)}
+\label{sec:latent_ops}
+
+\subsection{Hybridation et Interpolation}
+Nous avons réalisé des interpolations linéaires entre \textbf{Méduoïdes} de classes distinctes. La Figure \ref{fig:hybrid} montre une transition fluide, confirmant la continuité de l'espace appris par notre architecture ResNet.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.9\linewidth]{figures/hybrid_example.png}
+    \caption{Génération d'images hybrides : Interpolation linéaire ($\alpha \in [0,1]$) entre les méduoïdes de deux classes.}
+    \label{fig:hybrid}
+\end{figure}
+
+\subsection{Capacités Génératives du VAE}
+Contrairement à l'AE, le VAE permet l'échantillonnage a priori. La Figure \ref{fig:vae_prior} prouve que le modèle a appris la variété des données naturelles et peut générer de nouveaux échantillons cohérents à partir de bruit pur.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.9\linewidth]{figures/vae_prior.png}
+    \caption{Échantillonnage a priori du VAE : Échantillons CIFAR-10 générés à partir d'une distribution normale standard ($z \sim \mathcal{N}(0, I)$).}
+    \label{fig:vae_prior}
+\end{figure}
+
+\section{Discussion et Conclusion}
+
+\textbf{Limitations} : Malgré l'utilisation de ResNet, la perte MSE limite la netteté haute fréquence. Des pertes perceptuelles (VGG) ou GAN seraient nécessaires pour un réalisme photographique. De plus, notre meilleure performance dépend des étiquettes (Label-AE).
+
+\textbf{Conclusion} : Nous avons relevé le défi de l'auto-encodage d'images RGB complexes. En diagnostiquant l'insuffisance de la perte de reconstruction seule, nous avons conçu une stratégie \textbf{Label-AE} qui offre un compromis optimal : elle structure l'espace latent (82\% d'exactitude linéaire) tout en maintenant une fidélité visuelle acceptable, répondant ainsi pleinement aux objectifs du Topic 7.
+
+\end{document}

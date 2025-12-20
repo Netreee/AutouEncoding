@@ -22,6 +22,7 @@ from .latent import (
 )
 from .models.ae import CIFARAutoencoder
 from .models.vae import CIFARVariationalAutoencoder
+from .models.supervised_ae import CIFARLabelAutoencoder
 from .train import resolve_device, set_global_seed
 from .viz.embed import embed, save_scatter
 
@@ -90,6 +91,8 @@ def load_model_for_inference(cfg: Config, paths: ResolvedPaths, *, device: torch
         model: torch.nn.Module = CIFARAutoencoder(latent_dim=latent_dim)
     elif kind == "vae":
         model = CIFARVariationalAutoencoder(latent_dim=latent_dim)
+    elif kind == "label_ae":
+        model = CIFARLabelAutoencoder(latent_dim=latent_dim, num_classes=10)
     else:
         raise ValueError(f"未知 model.kind：{kind!r}")
 

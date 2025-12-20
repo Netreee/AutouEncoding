@@ -133,13 +133,13 @@ class Config:
             raise ValueError("model.latent_dim 必须是正整数")
 
         kind = self.raw.get("model", {}).get("kind", "ae")
-        if kind not in {"ae", "vae"}:
-            raise ValueError("model.kind 只能是 'ae' 或 'vae'（不提供则默认为 'ae'）")
+        if kind not in {"ae", "vae", "label_ae"}:
+            raise ValueError("model.kind 只能是 'ae'|'vae'|'label_ae'（不提供则默认为 'ae'）")
 
         latent_key = self.get("model.latent_key")
-        if kind == "ae":
+        if kind in ("ae", "label_ae"):
             if latent_key != "z":
-                raise ValueError("AE 阶段 model.latent_key 必须为 'z'")
+                raise ValueError(f"{kind} 阶段 model.latent_key 必须为 'z'")
         else:
             if latent_key not in {"z", "mu"}:
                 raise ValueError("VAE 阶段 model.latent_key 只能是 'z' 或 'mu'")

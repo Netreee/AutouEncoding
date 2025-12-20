@@ -17,6 +17,7 @@ from .config import Config, ResolvedPaths
 from .data.cifar import build_cifar_splits, build_dataloaders
 from .models.ae import CIFARAutoencoder
 from .models.vae import CIFARVariationalAutoencoder
+from .models.supervised_ae import CIFARLabelAutoencoder
 
 logger = logging.getLogger(__name__)
 
@@ -128,6 +129,13 @@ def train_vae(cfg: Config, paths: ResolvedPaths) -> TrainResult:
     return _train(cfg, paths, kind="vae")
 
 
+def train_label_ae(cfg: Config, paths: ResolvedPaths) -> TrainResult:
+    kind = cfg.raw.get("model", {}).get("kind", "label_ae")
+    if kind != "label_ae":
+        raise ValueError("train_label_ae 仅用于 Label-AE（model.kind=label_ae）")
+    return _train(cfg, paths, kind="label_ae")
+
+
 def _train(cfg: Config, paths: ResolvedPaths, *, kind: str) -> TrainResult:
     cfg.validate()
     cfg.prepare_output_dir()
@@ -148,6 +156,8 @@ def _train(cfg: Config, paths: ResolvedPaths, *, kind: str) -> TrainResult:
         model: torch.nn.Module = CIFARAutoencoder(latent_dim=latent_dim).to(device)
     elif kind == "vae":
         model = CIFARVariationalAutoencoder(latent_dim=latent_dim).to(device)
+    elif kind == "label_ae":
+        model = CIFARLabelAutoencoder(latent_dim=latent_dim, num_classes=10).to(device)
     else:
         raise ValueError(f"未知 kind：{kind!r}")
     optimizer = torch.optim.Adam(model.parameters(), lr=float(cfg.get("train.lr")))
@@ -183,6 +193,9 @@ def _train(cfg: Config, paths: ResolvedPaths, *, kind: str) -> TrainResult:
     epochs = int(cfg.get("train.epochs"))
     metrics: dict[str, object] = {"epochs": [], "best_epoch": 0, "best_val_loss": float("inf")}
 
+    aux_weight = float(cfg.raw.get("train", {}).get("aux_weight", 1.0))
+    ce_loss_fn = nn.CrossEntropyLoss()
+
     best_val = float("inf")
     best_epoch = 0
 
@@ -194,25 +207,46 @@ def _train(cfg: Config, paths: ResolvedPaths, *, kind: str) -> TrainResult:
         train_losses: list[float] = []
         train_recon_losses: list[float] = []
         train_kl_losses: list[float] = []
-        for x, _y in train_loader:
+        train_cls_losses: list[float] = []
+        train_accs: list[float] = []
+
+        for x, y in train_loader:
             x = x.to(device)
+            y = y.to(device)
             out = model(x)
             x_hat = out["x_hat"]
             if x_hat.shape != x.shape:
                 raise ValueError(f"模型输出形状错误：x_hat={tuple(x_hat.shape)} x={tuple(x.shape)}")
 
             recon = _recon_loss_mse_sum_per_sample(x_hat, x) if kind == "vae" else _recon_loss_mse_mean(x_hat, x)
+            
+            loss = recon
+            
             if kind == "vae":
                 if beta is None:
                     raise ValueError("VAE 训练 beta 计算失败")
                 if "mu" not in out or "logvar" not in out:
                     raise KeyError("VAE 输出缺少 mu/logvar")
                 kl = _kl_divergence(out["mu"], out["logvar"])
-                loss = recon + float(beta) * kl
+                loss = loss + float(beta) * kl
                 train_recon_losses.append(float(recon.detach().cpu().item()))
                 train_kl_losses.append(float(kl.detach().cpu().item()))
-            else:
-                loss = recon
+            
+            if kind == "label_ae":
+                if "logits" not in out:
+                    raise KeyError("Label-AE 输出缺少 logits")
+                logits = out["logits"]
+                cls_loss = ce_loss_fn(logits, y)
+                loss = loss + aux_weight * cls_loss
+                
+                train_recon_losses.append(float(recon.detach().cpu().item()))
+                train_cls_losses.append(float(cls_loss.detach().cpu().item()))
+                
+                # Acc
+                pred = logits.argmax(dim=1)
+                acc = (pred == y).float().mean().item()
+                train_accs.append(acc)
+
             optimizer.zero_grad(set_to_none=True)
             loss.backward()
             optimizer.step()
@@ -222,9 +256,13 @@ def _train(cfg: Config, paths: ResolvedPaths, *, kind: str) -> TrainResult:
         val_losses: list[float] = []
         val_recon_losses: list[float] = []
         val_kl_losses: list[float] = []
+        val_cls_losses: list[float] = []
+        val_accs: list[float] = []
+
         with torch.no_grad():
-            for x, _y in val_loader:
+            for x, y in val_loader:
                 x = x.to(device)
+                y = y.to(device)
                 out = model(x)
                 if kind == "vae":
                     if "mu" not in out:
@@ -234,17 +272,31 @@ def _train(cfg: Config, paths: ResolvedPaths, *, kind: str) -> TrainResult:
                     x_hat_eval = out["x_hat"]
 
                 recon = _recon_loss_mse_sum_per_sample(x_hat_eval, x) if kind == "vae" else _recon_loss_mse_mean(x_hat_eval, x)
+                
+                loss = recon
+                
                 if kind == "vae":
                     if beta is None:
                         raise ValueError("VAE 验证 beta 计算失败")
                     if "mu" not in out or "logvar" not in out:
                         raise KeyError("VAE 输出缺少 mu/logvar")
                     kl = _kl_divergence(out["mu"], out["logvar"])
-                    loss = recon + float(beta) * kl
+                    loss = loss + float(beta) * kl
                     val_recon_losses.append(float(recon.detach().cpu().item()))
                     val_kl_losses.append(float(kl.detach().cpu().item()))
-                else:
-                    loss = recon
+                
+                if kind == "label_ae":
+                    if "logits" not in out:
+                        raise KeyError("Label-AE 输出缺少 logits")
+                    logits = out["logits"]
+                    cls_loss = ce_loss_fn(logits, y)
+                    loss = loss + aux_weight * cls_loss
+                    
+                    val_recon_losses.append(float(recon.detach().cpu().item()))
+                    val_cls_losses.append(float(cls_loss.detach().cpu().item()))
+                    pred = logits.argmax(dim=1)
+                    val_accs.append((pred == y).float().mean().item())
+
                 val_losses.append(float(loss.detach().cpu().item()))
 
             if kind == "vae":
@@ -259,6 +311,9 @@ def _train(cfg: Config, paths: ResolvedPaths, *, kind: str) -> TrainResult:
         val_loss = float(np.mean(val_losses)) if val_losses else float("nan")
         val_recon = float(np.mean(val_recon_losses)) if val_recon_losses else float("nan")
         val_kl = float(np.mean(val_kl_losses)) if val_kl_losses else float("nan")
+        val_cls = float(np.mean(val_cls_losses)) if val_cls_losses else float("nan")
+        val_acc = float(np.mean(val_accs)) if val_accs else float("nan")
+
         logger.info(
             "Epoch %d/%d | train_loss=%.6f | val_loss=%.6f | lr=%.6g%s",
             epoch,
@@ -279,6 +334,15 @@ def _train(cfg: Config, paths: ResolvedPaths, *, kind: str) -> TrainResult:
                 val_kl,
                 monitor_key,
             )
+        
+        if kind == "label_ae":
+            train_recon = float(np.mean(train_recon_losses)) if train_recon_losses else float("nan")
+            train_cls = float(np.mean(train_cls_losses)) if train_cls_losses else float("nan")
+            train_acc = float(np.mean(train_accs)) if train_accs else float("nan")
+            logger.info(
+                "Label-AE 详情 | train_recon=%.4f train_cls=%.4f train_acc=%.4f | val_recon=%.4f val_cls=%.4f val_acc=%.4f",
+                train_recon, train_cls, train_acc, val_recon, val_cls, val_acc
+            )
 
         recon_path = paths.output_dir / f"recon_epoch_{epoch}.png"
         _save_recon_grid(viz_x, viz_x_hat, recon_path, n=min(8, viz_x.shape[0]))
@@ -291,6 +355,15 @@ def _train(cfg: Config, paths: ResolvedPaths, *, kind: str) -> TrainResult:
             row["train_kl_loss"] = float(np.mean(train_kl_losses)) if train_kl_losses else float("nan")
             row["val_recon_loss"] = val_recon
             row["val_kl_loss"] = val_kl
+        
+        if kind == "label_ae":
+            row["train_recon_loss"] = float(np.mean(train_recon_losses)) if train_recon_losses else float("nan")
+            row["train_cls_loss"] = float(np.mean(train_cls_losses)) if train_cls_losses else float("nan")
+            row["train_acc"] = float(np.mean(train_accs)) if train_accs else float("nan")
+            row["val_recon_loss"] = val_recon
+            row["val_cls_loss"] = val_cls
+            row["val_acc"] = val_acc
+
         metrics["epochs"].append(row)  # type: ignore[call-arg]
 
         monitor_value = val_loss if monitor_key == "val_loss" else val_recon
